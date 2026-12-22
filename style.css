@@ -241,3 +241,6 @@ body:not(.out)>.auth{display:none}
 .uacts{display:flex;gap:6px;justify-content:center}
 table.xl td.st-pending{background:var(--soon-l);color:var(--soon);font-weight:bold}
 table.xl td.st-active{color:var(--ok)}table.xl td.st-blocked{color:var(--late)}
+/* 메모 */
+.mchk{display:flex;align-items:center;gap:6px;flex-shrink:0;width:78px;font-size:13px;color:var(--sub);cursor:pointer}
+.memo-row .title{font-weight:700}

@@ -91,15 +91,28 @@ function defaultDate(){
 async function vToday(){
   const t=today();
   setHead('오늘',fmtFull(t));
-  const [over,list,soon]=await Promise.all([get('/api/tasks',{overdue:1}),get('/api/tasks',{from:t,to:t}),get('/api/tasks',{done:0,from:iso(addDays(new Date(),1)),to:iso(addDays(new Date(),3))})]);
-  keep(over);keep(list);keep(soon);
-  const open=list.filter(x=>!x.done),done=list.filter(x=>x.done);
+  const [o,list,s,memo]=await Promise.all([get('/api/tasks',{overdue:1}),get('/api/tasks',{from:t,to:t}),get('/api/tasks',{done:0,from:iso(addDays(new Date(),1)),to:iso(addDays(new Date(),3))}),get('/api/tasks',{done:0,category:MEMO})]);
+  keep(o);keep(list);keep(s);keep(memo);
+  const notMemo=x=>x.category!==MEMO,over=o.filter(notMemo),soon=s.filter(notMemo),done=list.filter(x=>x.done&&notMemo(x));
   let h='';
   if(over.length) h+=section(`지연된 업무 (${over.length})`,over,'red');
-  h+=section(`오늘 할 일 (${open.length})`,open);
+  h+=`<div class="sec"><h3>메모 (${memo.length})</h3>${memo.length?`<div class="sheet">${memo.map(memoRow).join('')}</div>`
+    :`<div class="empty">처리할 메모가 없습니다. 업무를 추가할 때 분류에 "${MEMO}"를 넣으면 여기에 모입니다.</div>`}</div>`;
   if(soon.length) h+=section(`3일 안에 예정된 업무 (${soon.length})`,soon);
   if(done.length) h+=section(`오늘 완료 (${done.length})`,done);
   $('#content').innerHTML=h;
+}
+
+/* 메모: 체크하면 처리 완료로 바뀌고 목록에서 사라집니다 */
+const MEMO='메모';
+function memoRow(t){
+  const m=[];
+  if(t.due_date) m.push(`<span class="b">${fmt(t.due_date)}${t.due_time?' '+t.due_time:''}</span>`);
+  if(t.memo) m.push(`<span class="memo">${esc(t.memo.replace(/\s+/g,' ').slice(0,90))}</span>`);
+  m.push(`<span class="b">등록 ${(t.created_at||'').slice(5,10).replace('-','/')}</span>`);
+  return `<div class="task memo-row" data-id="${t.id}">
+    <label class="mchk"><input type="checkbox" class="chk" aria-label="처리 완료: ${esc(t.title)}"><span>처리</span></label>
+    <div class="tt" role="button" tabindex="0"><div class="title">${esc(t.title)}</div><div class="meta">${m.join('')}</div></div></div>`;
 }
 
 /* ---------- 주간 ---------- */
@@ -251,6 +264,7 @@ function statusOf(x,td){
   if(x.due_date&&x.due_date<td) return {k:'late',t:`지연(~${md(x.due_date)})`};
   return {k:'prog',t:`진행중(~${md(x.due_date)})`};
 }
+const BUL='º '; // 주간보고 세부 항목 앞 표시
 function buildReport(d,incNext){
   const td=d.today,cats=new Map();
   const cat=x=>x.category||'기타';
@@ -261,17 +275,18 @@ function buildReport(d,incNext){
   list.sort((a,b)=>(a.name==='기타')-(b.name==='기타')||(b.total+b.next.length)-(a.total+a.next.length)||a.name.localeCompare(b.name));
   const lines=[];
   for(const c of list){
+    if(c.name===MEMO) continue; // 메모 분류는 보고에 넣지 않음
     lines.push({bold:true,text:`[${c.name}]`});
     const groups=new Map();
     c.items.forEach(x=>{if(!groups.has(x.title))groups.set(x.title,[]);groups.get(x.title).push(x)});
     for(const [title,g] of groups){
-      if(g.length===1){lines.push({bold:false,text:`${title} - ${statusOf(g[0],td).t}`});continue}
+      if(g.length===1){lines.push({bold:false,text:`${BUL}${title} - ${statusOf(g[0],td).t}`});continue}
       const dn=g.filter(x=>x.done).length,op=g.length-dn;
-      lines.push({bold:false,text:`${title} - 완료 ${dn}회${op?` / 미완료 ${op}회`:''}`});
+      lines.push({bold:false,text:`${BUL}${title} - 완료 ${dn}회${op?` / 미완료 ${op}회`:''}`});
     }
     const ng=new Map();
     c.next.forEach(x=>{if(!ng.has(x.title))ng.set(x.title,[]);ng.get(x.title).push(x)});
-    for(const [title,g] of ng) lines.push({bold:false,text:`${title} - 예정(${g.length>1?g.length+'회, ':''}~${md(g[g.length-1].due_date)})`});
+    for(const [title,g] of ng) lines.push({bold:false,text:`${BUL}${title} - 예정(${g.length>1?g.length+'회, ':''}~${md(g[g.length-1].due_date)})`});
   }
   return {cats:list,lines};
 }
@@ -317,9 +332,9 @@ async function vWeekly(){
   <div class="info">예정일이 ${fmt(f)}~${fmt(t)} 안에 있는 업무입니다. 완료 여부와 관계없이 셉니다.</div></section></div>`;
   // 상세 목록
   const rows=weeklyRows(d,rep);
-  h+=`<h3 class="wk-h">상세 목록 (${rows.length}건)</h3><div class="tw"><table class="xl"><tr><th>No</th><th>분류</th><th>업무</th><th>우선순위</th><th>예정일</th><th>완료일시</th><th>상태</th></tr>
-  ${rows.length?rows.map((x,i)=>{const s=statusOf(x,d.today);return `<tr class="hrow" data-id="${x.id}" style="cursor:pointer"><td class="c">${i+1}</td><td class="c">${esc(x.category||'기타')}</td><td class="tk">${esc(x.title)}${x.memo?' <span class="b">메모</span>':''}</td><td class="c">${PRI[x.priority]}</td><td class="c">${x.due_date?fmt(x.due_date):'(없음)'}</td><td class="c">${x.done_at?x.done_at.slice(0,16):'-'}</td><td class="c st-${s.k}">${s.k==='done'?'완료':s.k==='late'?'지연':'진행중'}</td></tr>`}).join('')
-    :'<tr><td colspan="7" class="c">해당 기간에 업무가 없습니다.</td></tr>'}</table></div>`;
+  h+=`<h3 class="wk-h">상세 목록 (${rows.length}건)</h3><div class="tw"><table class="xl"><tr><th>No</th><th>분류</th><th>업무</th><th>우선순위</th><th>등록일</th><th>예정일</th><th>완료일시</th><th>상태</th></tr>
+  ${rows.length?rows.map((x,i)=>{const s=statusOf(x,d.today);return `<tr class="hrow" data-id="${x.id}" style="cursor:pointer"><td class="c">${i+1}</td><td class="c">${esc(x.category||'기타')}</td><td class="tk">${esc(x.title)}${x.memo?' <span class="b">메모</span>':''}</td><td class="c">${PRI[x.priority]}</td><td class="c">${x.created_at?fmt(x.created_at.slice(0,10)):'-'}</td><td class="c">${x.due_date?fmt(x.due_date):'(없음)'}</td><td class="c">${x.done_at?x.done_at.slice(0,16):'-'}</td><td class="c st-${s.k}">${s.k==='done'?'완료':s.k==='late'?'지연':'진행중'}</td></tr>`}).join('')
+    :'<tr><td colspan="8" class="c">해당 기간에 업무가 없습니다.</td></tr>'}</table></div>`;
   $('#content').innerHTML=h;
   edState();
 }
@@ -388,8 +403,8 @@ function weeklyCsv(){
   row(['[주간보고 내용]']);row(['분류','내용']);
   let cur='',used=true;const head=()=>{if(!used)row([cur,'']);used=true};
   w.lines.forEach(l=>{if(!l.text)return;if(l.bold){head();cur=l.text.replace(/^\[|\]$/g,'');used=false}else{row([cur,l.text]);used=true}});head();L.push('');
-  row(['[상세 목록]']);row(['No','분류','업무','우선순위','예정일','완료일시','상태','메모']);
-  weeklyRows(w.d,w.rep).forEach((x,i)=>{const s=statusOf(x,w.d.today);row([i+1,x.category||'기타',x.title,PRI[x.priority],x.due_date||'',x.done_at||'',s.k==='done'?'완료':s.k==='late'?'지연':'진행중',x.memo||''])});
+  row(['[상세 목록]']);row(['No','분류','업무','우선순위','등록일','예정일','완료일시','상태','메모']);
+  weeklyRows(w.d,w.rep).forEach((x,i)=>{const s=statusOf(x,w.d.today);row([i+1,x.category||'기타',x.title,PRI[x.priority],(x.created_at||'').slice(0,10),x.due_date||'',x.done_at||'',s.k==='done'?'완료':s.k==='late'?'지연':'진행중',x.memo||''])});
   saveFile(L.join('\r\n'),`주간보고_${st.wk.y}_${pad(st.wk.m)}_${st.wk.from===st.wk.to?st.wk.from:st.wk.from+'-'+st.wk.to}주차.csv`);
 }
 const csvCell=v=>{v=String(v??'');if(/^[=+@\t\r]|^-[^ ]/.test(v)&&isNaN(v))v="'"+v;return /[",\r\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
@@ -478,7 +493,7 @@ $('#content').addEventListener('change',async e=>{
   if(!e.target.classList.contains('chk'))return;
   const id=+e.target.closest('.task').dataset.id;
   try{const t=await api('POST',`/api/tasks/${id}/toggle`);
-    toast(t.done?(t.repeat!=='none'?'완료했습니다. 다음 반복 업무가 생성되었습니다.':'완료했습니다.'):'완료를 취소했습니다.');render();
+    toast(t.done?(t.category===MEMO?'메모를 처리했습니다.':t.repeat!=='none'?'완료했습니다. 다음 반복 업무가 생성되었습니다.':'완료했습니다.'):'완료를 취소했습니다.');render();
   }catch(err){toast(err.message)}
 });
 $('#content').addEventListener('click',e=>{
