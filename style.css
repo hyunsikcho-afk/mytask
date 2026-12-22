@@ -147,7 +147,7 @@ table.xl td.st-done{color:var(--ok)}table.xl td.st-late{background:var(--late-l)
 .edst{margin-left:auto;font-size:12px;color:var(--sub)}
 .prow{display:grid;grid-template-columns:130px minmax(0,1fr)}
 .pteam{padding:14px;font-weight:bold;border-right:1px solid var(--line);background:#F3F5F7}
-.ed{padding:14px 18px;min-height:220px;line-height:1.8;outline:0;cursor:text;overflow-wrap:anywhere}
+.ed{padding:14px 18px;min-height:220px;line-height:1.8;outline:0;cursor:text;overflow-wrap:anywhere;white-space:pre-wrap}
 .ed .bd{font-weight:700}
 .ed .bd:not(:first-child){margin-top:6px}
 .ed span,.ed b{font:inherit!important;color:inherit!important;background:none!important}

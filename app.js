@@ -265,6 +265,16 @@ function statusOf(x,td){
   return {k:'prog',t:`진행중(~${md(x.due_date)})`};
 }
 const BUL='º '; // 주간보고 세부 항목 앞 표시
+const SUB='    '; // 메모 내부 항목 들여쓰기
+/* 업무 메모를 줄 단위로 나눠 "1. 내용" 형식의 내부 항목으로 만듭니다. 이미 붙어 있는 번호나 기호는 떼고 다시 매깁니다. */
+function memoLines(group){
+  const seen=new Set(),out=[];
+  group.forEach(x=>String(x.memo||'').split(/\r?\n/).forEach(l=>{
+    const t=l.replace(/^\s*(?:[-*•·ºo]\s+|\(?\d+[.)]\s*|[①-⑳]\s*)/,'').trim();
+    if(t&&!seen.has(t)){seen.add(t);out.push(t)}
+  }));
+  return out.map((t,i)=>({bold:false,text:`${SUB}${i+1}. ${t}`}));
+}
 function buildReport(d,incNext){
   const td=d.today,cats=new Map();
   const cat=x=>x.category||'기타';
@@ -280,13 +290,13 @@ function buildReport(d,incNext){
     const groups=new Map();
     c.items.forEach(x=>{if(!groups.has(x.title))groups.set(x.title,[]);groups.get(x.title).push(x)});
     for(const [title,g] of groups){
-      if(g.length===1){lines.push({bold:false,text:`${BUL}${title} - ${statusOf(g[0],td).t}`});continue}
+      if(g.length===1){lines.push({bold:false,text:`${BUL}${title} - ${statusOf(g[0],td).t}`},...memoLines(g));continue}
       const dn=g.filter(x=>x.done).length,op=g.length-dn;
-      lines.push({bold:false,text:`${BUL}${title} - 완료 ${dn}회${op?` / 미완료 ${op}회`:''}`});
+      lines.push({bold:false,text:`${BUL}${title} - 완료 ${dn}회${op?` / 미완료 ${op}회`:''}`},...memoLines(g));
     }
     const ng=new Map();
     c.next.forEach(x=>{if(!ng.has(x.title))ng.set(x.title,[]);ng.get(x.title).push(x)});
-    for(const [title,g] of ng) lines.push({bold:false,text:`${BUL}${title} - 예정(${g.length>1?g.length+'회, ':''}~${md(g[g.length-1].due_date)})`});
+    for(const [title,g] of ng) lines.push({bold:false,text:`${BUL}${title} - 예정(${g.length>1?g.length+'회, ':''}~${md(g[g.length-1].due_date)})`},...memoLines(g));
   }
   return {cats:list,lines};
 }
