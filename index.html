@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.supabase.co https://cdn.jsdelivr.net; manifest-src 'self'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>나의 업무 관리</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#1E2D42">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="업무관리">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="out">
+<section class="auth" id="auth">
+  <form class="abox" id="aForm" novalidate>
+    <h1>나의 업무 관리</h1>
+    <p class="amsg" id="aMsg">불러오는 중입니다…</p>
+    <div id="aFields" hidden>
+      <div id="fName"><label for="auName">이름</label><input id="auName" maxlength="50" autocomplete="name"></div>
+      <div id="fMail"><label for="auMail">이메일</label><input id="auMail" type="email" autocomplete="username"></div>
+      <div id="fPw"><label for="auPw" id="lPw">비밀번호</label><input id="auPw" type="password"></div>
+      <div id="fPw2"><label for="auPw2">비밀번호 확인</label><input id="auPw2" type="password" autocomplete="new-password"></div>
+      <p class="aerr" id="aErr" role="alert"></p>
+      <button class="btn pri" id="auGo" type="submit"></button>
+      <div class="alinks" id="aLinks"></div>
+    </div>
+    <div class="alinks" id="aWait" hidden><button type="button" class="lk" id="auRe">다시 확인</button><button type="button" class="lk" id="auOut">로그아웃</button></div>
+  </form>
+</section>
+<aside>
+  <div class="logo">나의 업무 관리 <span class="ver">온라인</span><small id="sideDate"></small></div>
+  <div class="nav" id="nav">
+    <button data-view="today">오늘 <span class="cnt" id="cToday"></span></button>
+    <button data-view="week">주간 <span class="cnt" id="cWeek"></span></button>
+    <button data-view="month">월간 <span class="cnt"></span></button>
+    <button data-view="all">전체 할 일 <span class="cnt" id="cAll"></span></button>
+    <button data-view="history">완료 이력 / 조회 <span class="cnt"></span></button>
+    <button data-view="weekly">주간보고 <span class="cnt"></span></button>
+    <button data-view="users" id="navUsers" hidden>사용자 관리 <span class="cnt" id="cUsers"></span></button>
+  </div>
+  <div class="side-h">분류</div>
+  <div class="nav" id="catNav"></div>
+  <div class="nav side-foot"><button id="openCfgS">설정과 데이터</button><button id="outS">로그아웃</button><div class="who" id="who"></div></div>
+</aside>
+
+<main>
+  <div class="head">
+    <h1 id="hTitle"></h1><span class="sub" id="hSub"></span>
+    <div class="navbtn" id="hNav">
+      <button class="btn" id="prev">◀ 이전</button>
+      <button class="btn" id="cur">오늘</button>
+      <button class="btn" id="next">다음 ▶</button>
+    </div>
+    <div class="tools">
+      <button class="btn" id="bell">예정일 알림 <b id="bellN">0</b></button>
+      <button class="btn only-m" id="openCfgM">설정</button>
+    </div>
+  </div>
+
+  <form class="quick" id="quick" autocomplete="off">
+    <input id="qTitle" placeholder="할 일을 입력하고 Enter (예: ZMMR0160 송장 화면 테스트)">
+    <input id="qDate" type="date" title="예정일 (비우면 기한 없음)">
+    <select id="qPri" title="우선순위"><option value="1">높음</option><option value="2" selected>보통</option><option value="3">낮음</option></select>
+    <input id="qCat" list="catList" placeholder="분류">
+    <select id="qRep" title="반복"><option value="none">반복 안 함</option><option value="daily">매일</option><option value="weekdays">평일마다</option><option value="weekly">매주</option><option value="monthly">매월</option></select>
+    <button class="btn pri" type="submit">추가</button>
+    <div class="qd" id="qd"><span>예정일</span><button type="button" data-qd="0">오늘</button><button type="button" data-qd="1">내일</button><button type="button" data-qd="fri">금요일</button><button type="button" data-qd="mon">다음 주 월요일</button><button type="button" data-qd="">기한 없음</button></div>
+  </form>
+  <datalist id="catList"></datalist>
+
+  <div id="content"></div>
+</main>
+
+<div class="mask" id="mask">
+  <div class="modal">
+    <h2>업무 수정</h2>
+    <label>업무 내용</label><input id="mTitle">
+    <label>메모</label><textarea id="mMemo" placeholder="요청자, T-Code, 전표번호, 진행 메모 등"></textarea>
+    <div class="row3">
+      <div><label>예정일</label><input id="mDate" type="date"></div>
+      <div><label>시간</label><input id="mTime" type="time"></div>
+      <div><label>우선순위</label><select id="mPri"><option value="1">높음</option><option value="2">보통</option><option value="3">낮음</option></select></div>
+    </div>
+    <div class="row2">
+      <div><label>분류</label><input id="mCat" list="catList"></div>
+      <div><label>반복</label><select id="mRep"><option value="none">반복 안 함</option><option value="daily">매일</option><option value="weekdays">평일마다</option><option value="weekly">매주</option><option value="monthly">매월</option></select></div>
+    </div>
+    <div class="info" id="mInfo"></div>
+    <div class="mbtn">
+      <button class="btn danger" id="mDel">삭제</button><span class="sp"></span>
+      <button class="btn" id="mCancel">취소</button><button class="btn pri" id="mSave">저장</button>
+    </div>
+  </div>
+</div>
+<div class="mask" id="smask">
+  <div class="modal">
+    <h2>주간보고 - 구글 문서 연결 설정</h2>
+    <label>Apps Script 웹앱 주소 (설명서 9장 참고, https://script.google.com/…/exec)</label><input id="sUrl" placeholder="https://script.google.com/macros/s/……/exec">
+    <label>구글 문서 주소 (탭까지 포함된 주소를 붙여넣으면 탭 ID가 자동으로 들어갑니다)</label><input id="sDoc">
+    <div class="row2">
+      <div><label>문서 탭 ID</label><input id="sTab" placeholder="t.0"></div>
+      <div><label>채울 행 찾기 글자</label><input id="sRow" placeholder="FI (재무회계)"></div>
+    </div>
+    <div class="info" id="sMsg" style="color:var(--red)"></div>
+    <div class="mbtn"><span class="sp"></span><button class="btn" id="sCancel">취소</button><button class="btn pri" id="sSave">저장</button></div>
+  </div>
+</div>
+<div class="mask" id="amask">
+  <div class="modal alert" role="dialog" aria-modal="true" aria-labelledby="aTitle">
+    <h2 id="aTitle"></h2>
+    <div class="info" id="aSub"></div>
+    <div id="aList"></div>
+    <div class="mbtn"><label class="ck"><input type="checkbox" id="aMute"> 오늘은 다시 띄우지 않기</label><span class="sp"></span>
+      <button class="btn pri" id="aOk">확인</button></div>
+  </div>
+</div>
+<div class="mask" id="gmask">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="설정과 데이터">
+    <h2>설정과 데이터</h2>
+    <label for="gDays">예정일 알림</label>
+    <select id="gDays"><option value="-1">알림 끄기</option><option value="0">예정일 당일만</option><option value="1">1일 전부터</option><option value="2">2일 전부터</option><option value="3">3일 전부터</option><option value="5">5일 전부터</option><option value="7">7일 전부터</option></select>
+    <div class="info">프로그램을 새로 열면 해당 업무를 팝업으로 보여줍니다.</div>
+    <label>백업</label>
+    <button class="btn" id="gBackup">백업 파일 받기</button>
+    <div class="info">자동 백업이 없으니 주 1회 정도 받아서 PC에 보관하세요.</div>
+    <label for="gFile">데이터 가져오기</label>
+    <input type="file" id="gFile" accept=".db,.json">
+    <div class="info" id="gFileMsg">PC 버전의 data 폴더에 있는 tasks.db 또는 백업 파일을 고르세요. 이미 있는 업무는 건너뜁니다.</div>
+    <div class="acct"><label>계정</label><div id="gWho"></div><button class="btn" id="gUsers" hidden>사용자 관리</button> <button class="btn" id="gPw">비밀번호 변경</button> <button class="btn" id="gOut">로그아웃</button></div>
+    <div class="mbtn"><span class="sp"></span><button class="btn" id="gCancel">취소</button><button class="btn pri" id="gSave">저장</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<nav class="tabbar" id="tabbar">
+  <button data-view="today"><b>☀</b>오늘<span class="dot" id="tDot" style="display:none"></span></button>
+  <button data-view="week"><b>▦</b>주간</button>
+  <button data-view="month"><b>▤</b>월간</button>
+  <button data-view="all"><b>☰</b>전체</button>
+  <button data-view="history"><b>✓</b>이력</button>
+  <button data-view="weekly"><b>✎</b>보고</button>
+</nav>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
