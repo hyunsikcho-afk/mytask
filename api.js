@@ -60,6 +60,8 @@ function list(q) {
     if (q.done_from) s = s.gte('done_at', q.done_from);
     if (q.done_to) s = s.lt('done_at', nextDay(q.done_to));
     if (q.category) s = s.eq('category', q.category);
+    if (q.created_from) s = s.gte('created_at', q.created_from);
+    if (q.created_to) s = s.lt('created_at', nextDay(q.created_to));
     return q.done === '1' ? s.order('done_at', { ascending: false }).order('id')
       : s.order('done').order('due_date', { nullsFirst: false }).order('due_time', { nullsFirst: false }).order('priority').order('id');
   }).then(l => { const k = (q.q || '').toLowerCase(); return (k ? l.filter(t => (t.title + '\n' + t.memo).toLowerCase().includes(k)) : l).map(T); });

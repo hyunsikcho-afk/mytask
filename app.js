@@ -91,10 +91,13 @@ function defaultDate(){
 async function vToday(){
   const t=today();
   setHead('오늘',fmtFull(t));
-  const [o,list,s,memo]=await Promise.all([get('/api/tasks',{overdue:1}),get('/api/tasks',{from:t,to:t}),get('/api/tasks',{done:0,from:iso(addDays(new Date(),1)),to:iso(addDays(new Date(),3))}),get('/api/tasks',{done:0,category:MEMO})]);
-  keep(o);keep(list);keep(s);keep(memo);
-  const notMemo=x=>x.category!==MEMO,over=o.filter(notMemo),soon=s.filter(notMemo),done=list.filter(x=>x.done&&notMemo(x));
+  const [o,list,s,memo,c]=await Promise.all([get('/api/tasks',{overdue:1}),get('/api/tasks',{from:t,to:t}),get('/api/tasks',{done:0,from:iso(addDays(new Date(),1)),to:iso(addDays(new Date(),3))}),get('/api/tasks',{done:0,category:MEMO}),get('/api/tasks',{created_from:t,created_to:t})]);
+  keep(o);keep(list);keep(s);keep(memo);keep(c);
+  // 오늘 등록한 업무(메모 분류 제외)는 맨 위에 한 번만 보여 주고, 아래 목록에서는 뺍니다
+  const notMemo=x=>x.category!==MEMO,added=c.filter(notMemo),ids=new Set(added.map(x=>x.id)),rest=x=>notMemo(x)&&!ids.has(x.id);
+  const over=o.filter(rest),soon=s.filter(rest),done=list.filter(x=>x.done&&rest(x));
   let h='';
+  if(added.length) h+=section(`오늘 등록한 업무 (${added.length})`,added);
   if(over.length) h+=section(`지연된 업무 (${over.length})`,over,'red');
   h+=`<div class="sec"><h3>메모 (${memo.length})</h3>${memo.length?`<div class="sheet">${memo.map(memoRow).join('')}</div>`
     :`<div class="empty">처리할 메모가 없습니다. 업무를 추가할 때 분류에 "${MEMO}"를 넣으면 여기에 모입니다.</div>`}</div>`;
