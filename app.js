@@ -323,6 +323,7 @@ async function vWeekly(){
     <select id="wkY">${[yNow-2,yNow-1,yNow,yNow+1].map(y=>`<option ${y===K.y?'selected':''} value="${y}">${y}년</option>`).join('')}</select>
     <select id="wkM">${Array.from({length:12},(_,i)=>`<option ${i+1===K.m?'selected':''} value="${i+1}">${i+1}월</option>`).join('')}</select>
     <select id="wkF">${wopt(K.from)}</select> ~ <select id="wkT">${wopt(K.to)}</select>
+    <button class="btn pri" id="wkGo">조회</button><span class="info" id="wkHint" style="margin:0"></span>
     <span class="wk-act"><button class="btn" id="wkCsv">CSV 내려받기</button><button class="btn" id="wkCopy">복사</button>
     <button class="btn pri" id="wkSend">구글 Doc 보내기</button><button class="btn" id="wkSet" title="구글 문서 연결 설정">⚙ 연결 설정</button></span></div>`;
   const tot=k=>rep.cats.reduce((s,c)=>s+(k==='next'?c.next.length:c[k]),0);
@@ -521,6 +522,7 @@ $('#content').addEventListener('click',e=>{
   if(e.target.closest('#edBold')){edBold();return}
   if(e.target.id==='edReset'){edReset();return}
   const mv=e.target.closest('.mv');if(mv){moveTask(+mv.closest('.task').dataset.id,+mv.dataset.mv);return}
+  if(e.target.id==='wkGo'){st.wk={y:+$('#wkY').value,m:+$('#wkM').value,from:+$('#wkF').value,to:+$('#wkT').value};render();return}
   if(e.target.id==='wkCsv'){weeklyCsv();return}
   if(e.target.id==='wkCopy'){weeklyCopy();return}
   if(e.target.id==='wkSend'){weeklySend();return}
@@ -528,8 +530,14 @@ $('#content').addEventListener('click',e=>{
 });
 $('#content').addEventListener('change',async e=>{
   if(e.target.id==='fCat'){st.cat=e.target.value;render();return}
-  if(e.target.id==='wkF'||e.target.id==='wkT'){let a=+$('#wkF').value,b=+$('#wkT').value;if(a>b){if(e.target.id==='wkF')b=a;else a=b}st.wk.from=a;st.wk.to=b;render();return}
-  if(e.target.id==='wkY'||e.target.id==='wkM'){st.wk.y=+$('#wkY').value;st.wk.m=+$('#wkM').value;st.wk.from=1;st.wk.to=1;render();return}
+  // 주간보고 조회 조건: 바꾸기만 하고, [조회]를 눌러야 반영합니다
+  if(e.target.id==='wkY'||e.target.id==='wkM'){ // 연월이 바뀌면 주차 목록만 새로 채움
+    const ws=weeksOfMonth(+$('#wkY').value,+$('#wkM').value),o=w=>`<option value="${w.n}">${w.n}주차 (${fmt(iso(w.mon))}~${fmt(iso(w.sun))})</option>`;
+    $('#wkF').innerHTML=$('#wkT').innerHTML=ws.map(o).join('');$('#wkF').value='1';$('#wkT').value='1';
+  }
+  if(e.target.id==='wkF'&&+$('#wkF').value>+$('#wkT').value)$('#wkT').value=$('#wkF').value;
+  if(e.target.id==='wkT'&&+$('#wkT').value<+$('#wkF').value)$('#wkF').value=$('#wkT').value;
+  if(/^wk[YMFT]$/.test(e.target.id)){const h=$('#wkHint');if(h)h.textContent='조회를 눌러 반영하세요.';return}
 });
 $('#sCancel').onclick=()=>$('#smask').classList.remove('on');
 $('#sSave').onclick=saveSettings;
