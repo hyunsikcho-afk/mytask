@@ -333,10 +333,11 @@ async function vWeekly(){
   const stale=w.edited&&!sameLines(w.base,rep.lines);
   // 보고 미리보기 (직접 수정)
   h+=`<div class="wk-grid"><section><h3 class="wk-h">주간보고 미리보기 <span class="info">글자를 눌러 바로 고치세요. 고친 내용이 CSV, 복사, 구글 Doc에 그대로 들어갑니다.</span></h3>
+  ${catBar(w)}
   ${stale?`<div class="stale">고친 뒤에 업무 목록이 바뀌었습니다. 지금은 고친 내용을 유지하고 있습니다. 최신 업무로 바꾸려면 <b>처음 내용으로 되돌리기</b>를 누르세요.</div>`:''}
   <div class="paper"><div class="edbar"><button class="btn" id="edBold" title="커서가 있는 줄을 굵게 (Ctrl+B)"><b>줄 굵게</b></button>
     <button class="btn" id="edReset" ${w.edited?'':'disabled'}>처음 내용으로 되돌리기</button><span class="edst" id="edSt" role="status"></span></div>
-  <div class="prow"><div class="pteam">${esc(cfg.row_key)}</div><div class="ed" id="ed" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="주간보고 내용" data-ph="보고할 업무가 없습니다. 여기에 직접 입력할 수 있습니다.">${linesHtml(w.lines)}</div></div></div>
+  <div class="prow"><div class="pteam">${esc(cfg.row_key)}</div><div class="ed" id="ed" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="주간보고 내용" data-ph="보고할 업무가 없습니다. 위에서 분류를 고르거나 여기에 직접 입력할 수 있습니다.">${linesHtml(viewLines(w.lines))}</div></div></div>
   <div class="info">구글 문서 "${esc(label)}" 섹션의 "${esc(cfg.row_key)}" 행 오른쪽 칸에 들어갑니다.</div></section>
   <section><h3 class="wk-h">분류별 건수</h3>
   <div class="tw"><table class="xl wk-cnt"><tr><th>분류</th><th>전체</th><th>완료</th><th>진행중</th><th>지연</th></tr>
@@ -351,6 +352,35 @@ async function vWeekly(){
     :'<tr><td colspan="8" class="c">해당 기간에 업무가 없습니다.</td></tr>'}</table></div>`;
   $('#content').innerHTML=h;
   edState();
+}
+/* 분류 선택: 체크를 끈 분류는 미리보기, CSV, 복사, 구글 Doc 보내기에서 빠집니다. 선택은 이 브라우저에 기억합니다. */
+const HIDE_KEY='mytask_wk_hide';
+const wkHide=()=>{try{return new Set(JSON.parse(store.get(HIDE_KEY)||'[]'))}catch(e){return new Set()}};
+const headName=l=>{const m=l.bold&&/^\s*\[(.+)\]\s*$/.exec(l.text||'');return m?m[1].trim():null};
+function sections(lines){ // 굵은 [분류] 줄을 기준으로 묶음. 첫 [분류] 앞의 줄은 name=null
+  const out=[];let cur={name:null,lines:[]};
+  lines.forEach(l=>{const n=headName(l);if(n!==null){if(cur.lines.length||cur.name!==null)out.push(cur);cur={name:n,lines:[l]}}else cur.lines.push(l)});
+  if(cur.lines.length||cur.name!==null)out.push(cur);
+  return out;
+}
+const shown=(sec,hide)=>sec.name===null||!hide.has(sec.name);
+const viewLines=lines=>{const h=wkHide();return sections(lines).filter(x=>shown(x,h)).flatMap(x=>x.lines)};
+function mergeView(full,edited){ // 고친 화면 내용을 숨긴 분류와 합쳐 전체 내용으로 되돌림
+  const h=wkHide(),out=[];let put=false;
+  sections(full).forEach(x=>{if(shown(x,h)){if(!put){out.push(...edited);put=true}}else out.push(...x.lines)});
+  if(!put)out.push(...edited);
+  return out;
+}
+function catBar(w){
+  const names=[...new Set([...w.rep.cats.map(c=>c.name).filter(n=>n!==MEMO),...sections(w.lines).map(x=>x.name).filter(n=>n!==null)])],h=wkHide();
+  if(!names.length)return '';
+  const on=names.filter(n=>!h.has(n)).length;
+  return `<div class="catbar" id="catBar"><span class="cb-l">보고할 분류</span>${names.map(n=>`<label class="cb"><input type="checkbox" data-wkcat="${esc(n)}" ${h.has(n)?'':'checked'}> ${esc(n)}</label>`).join('')}
+    <button class="lk" id="cbAll">${on===names.length?'모두 해제':'모두 선택'}</button></div>`;
+}
+function setHide(names,hide){
+  const h=wkHide();names.forEach(n=>hide?h.add(n):h.delete(n));store.set(HIDE_KEY,JSON.stringify([...h]));
+  const w=st._weekly;$('#ed').innerHTML=linesHtml(viewLines(w.lines));$('#catBar').outerHTML=catBar(w);
 }
 /* 미리보기 편집: 한 줄 = div 하나, 굵은 줄 = class "bd" */
 const sameLines=(a,b)=>JSON.stringify(a.map(l=>[!!l.bold,l.text]))===JSON.stringify(b.map(l=>[!!l.bold,l.text]));
@@ -378,7 +408,7 @@ function edState(msg){
 }
 let draftTimer=null;
 function edChanged(){
-  const w=st._weekly;w.lines=readEditor($('#ed'));
+  const w=st._weekly;w.lines=mergeView(w.lines,readEditor($('#ed')));
   if(!w.edited){w.base=w.rep.lines;w.edited=true}
   st.unsaved[w.key]={from:w.f,to:w.t,lines:w.lines,base:w.base};
   edState('저장 중…');clearTimeout(draftTimer);draftTimer=setTimeout(flushDraft,600);
@@ -411,14 +441,15 @@ function weeklyCsv(){
   const L=[],row=a=>L.push(a.map(q).join(','));
   row(['주간보고',w.rangeLabel,`${w.f} ~ ${w.t}`]);L.push('');
   row(['[분류별 건수]']);row(['분류','전체','완료','진행중','지연']);
-  w.rep.cats.forEach(c=>row([c.name,c.total,c.done,c.prog,c.late]));
-  const sm=k=>w.rep.cats.reduce((s,c)=>s+(k==='next'?c.next.length:c[k]),0);
-  row(['합계',w.d.items.length,sm('done'),sm('prog'),sm('late')]);L.push('');
+  const hd=wkHide(),pick=n=>n!==MEMO&&!hd.has(n),cats=w.rep.cats.filter(c=>pick(c.name)),items=weeklyRows(w.d,w.rep).filter(x=>pick(x.category||'기타'));
+  cats.forEach(c=>row([c.name,c.total,c.done,c.prog,c.late]));
+  const sm=k=>cats.reduce((s,c)=>s+(k==='next'?c.next.length:c[k]),0);
+  row(['합계',items.length,sm('done'),sm('prog'),sm('late')]);L.push('');
   row(['[주간보고 내용]']);row(['분류','내용']);
   let cur='',used=true;const head=()=>{if(!used)row([cur,'']);used=true};
-  w.lines.forEach(l=>{if(!l.text)return;if(l.bold){head();cur=l.text.replace(/^\[|\]$/g,'');used=false}else{row([cur,l.text]);used=true}});head();L.push('');
+  viewLines(w.lines).forEach(l=>{if(!l.text)return;if(l.bold){head();cur=l.text.replace(/^\[|\]$/g,'');used=false}else{row([cur,l.text]);used=true}});head();L.push('');
   row(['[상세 목록]']);row(['No','분류','업무','우선순위','등록일','예정일','완료일시','상태','메모']);
-  weeklyRows(w.d,w.rep).forEach((x,i)=>{const s=statusOf(x,w.d.today);row([i+1,x.category||'기타',x.title,PRI[x.priority],(x.created_at||'').slice(0,10),x.due_date||'',x.done_at||'',s.k==='done'?'완료':s.k==='late'?'지연':'진행중',x.memo||''])});
+  items.forEach((x,i)=>{const s=statusOf(x,w.d.today);row([i+1,x.category||'기타',x.title,PRI[x.priority],(x.created_at||'').slice(0,10),x.due_date||'',x.done_at||'',s.k==='done'?'완료':s.k==='late'?'지연':'진행중',x.memo||''])});
   saveFile(L.join('\r\n'),`주간보고_${st.wk.y}_${pad(st.wk.m)}_${st.wk.from===st.wk.to?st.wk.from:st.wk.from+'-'+st.wk.to}주차.csv`);
 }
 const csvCell=v=>{v=String(v??'');if(/^[=+@\t\r]|^-[^ ]/.test(v)&&isNaN(v))v="'"+v;return /[",\r\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
@@ -432,9 +463,9 @@ function historyCsv(){
   saveFile(L.map(r=>r.map(csvCell).join(',')).join('\r\n'),`완료업무_${st.hFrom.replace(/-/g,'')}_${st.hTo.replace(/-/g,'')}.csv`);
 }
 async function weeklyCopy(){
-  const w=st._weekly;if(!w||!w.lines.length){toast('복사할 내용이 없습니다.');return}
-  const html=w.lines.map(l=>l.bold?`<b>${esc(l.text)}</b>`:esc(l.text)).join('<br>');
-  const text=w.lines.map(l=>l.text).join('\n');
+  const w=st._weekly,v=w?viewLines(w.lines):[];if(!v.length){toast('복사할 내용이 없습니다.');return}
+  const html=v.map(l=>l.bold?`<b>${esc(l.text)}</b>`:esc(l.text)).join('<br>');
+  const text=v.map(l=>l.text).join('\n');
   try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})])}
   catch(e){try{await navigator.clipboard.writeText(text)}catch(e2){}}
   toast('보고 내용을 복사했습니다. 구글 문서의 해당 칸에 붙여넣으세요.');
@@ -442,10 +473,11 @@ async function weeklyCopy(){
 function weeklySend(){
   const c=st.cfg,w=st._weekly;if(!w)return;
   if(!c.gdoc_url){openSettings('먼저 구글 문서 연결(Apps Script 웹앱 주소)을 설정해 주세요.');return}
-  if(!w.lines.length){toast('보낼 내용이 없습니다.');return}
-  if(!confirm(`구글 문서의 "${w.label}" 섹션을 찾아 "${c.row_key}" 행 오른쪽 칸에 넣습니다.\n주차와 날짜가 맞는지 먼저 확인한 뒤 반영합니다. 계속할까요?${w.edited?'\n\n미리보기에서 고친 내용으로 보냅니다.':''}`))return;
+  const v=viewLines(w.lines),hd=wkHide();if(!v.length){toast('보낼 내용이 없습니다. 보고할 분류를 하나 이상 골라 주세요.');return}
+  const off=sections(w.lines).map(x=>x.name).filter(n=>n!==null&&hd.has(n));
+  if(!confirm(`구글 문서의 "${w.label}" 섹션을 찾아 "${c.row_key}" 행 오른쪽 칸에 넣습니다.\n주차와 날짜가 맞는지 먼저 확인한 뒤 반영합니다. 계속할까요?${w.edited?'\n\n미리보기에서 고친 내용으로 보냅니다.':''}${off.length?`\n제외한 분류: ${off.join(', ')}`:''}`))return;
   const payload={docId:c.doc_id,tabId:c.tab_id,rowKey:c.row_key,year:st.wk.y,month:st.wk.m,weekFrom:st.wk.from,weekTo:st.wk.to,
-    label:w.label,periodFrom:w.f,periodTo:w.t,lines:w.lines.map(l=>({bold:!!l.bold,text:l.text||' '}))};
+    label:w.label,periodFrom:w.f,periodTo:w.t,lines:v.map(l=>({bold:!!l.bold,text:l.text||' '}))};
   const url=c.gdoc_url.split('#')[0]+'#'+encodeURIComponent(JSON.stringify(payload));
   const win=window.open(url,'_blank');
   if(!win){toast('팝업이 차단되었습니다. 브라우저 주소창의 팝업 허용을 눌러 주세요.');return}
@@ -525,6 +557,7 @@ $('#content').addEventListener('click',e=>{
   if(e.target.closest('#edBold')){edBold();return}
   if(e.target.id==='edReset'){edReset();return}
   const mv=e.target.closest('.mv');if(mv){moveTask(+mv.closest('.task').dataset.id,+mv.dataset.mv);return}
+  if(e.target.id==='cbAll'){const ns=[...document.querySelectorAll('[data-wkcat]')].map(x=>x.dataset.wkcat);setHide(ns,e.target.textContent==='모두 해제');return}
   if(e.target.id==='wkGo'){st.wk={y:+$('#wkY').value,m:+$('#wkM').value,from:+$('#wkF').value,to:+$('#wkT').value};render();return}
   if(e.target.id==='wkCsv'){weeklyCsv();return}
   if(e.target.id==='wkCopy'){weeklyCopy();return}
@@ -533,6 +566,7 @@ $('#content').addEventListener('click',e=>{
 });
 $('#content').addEventListener('change',async e=>{
   if(e.target.id==='fCat'){st.cat=e.target.value;render();return}
+  if(e.target.dataset&&e.target.dataset.wkcat!==undefined){setHide([e.target.dataset.wkcat],!e.target.checked);return}
   // 주간보고 조회 조건: 바꾸기만 하고, [조회]를 눌러야 반영합니다
   if(e.target.id==='wkY'||e.target.id==='wkM'){ // 연월이 바뀌면 주차 목록만 새로 채움
     const ws=weeksOfMonth(+$('#wkY').value,+$('#wkM').value),o=w=>`<option value="${w.n}">${w.n}주차 (${fmt(iso(w.mon))}~${fmt(iso(w.sun))})</option>`;

@@ -244,3 +244,9 @@ table.xl td.st-active{color:var(--ok)}table.xl td.st-blocked{color:var(--late)}
 /* 메모 */
 .mchk{display:flex;align-items:center;gap:6px;flex-shrink:0;width:78px;font-size:13px;color:var(--sub);cursor:pointer}
 .memo-row .title{font-weight:700}
+/* 주간보고 분류 선택 */
+.catbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin-bottom:8px;font-size:13px}
+.catbar .cb-l{color:var(--sub);font-size:12px}
+.catbar .cb{display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:700}
+.catbar input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+.catbar .lk{margin-left:auto;font-size:12px}
