@@ -250,3 +250,20 @@ table.xl td.st-active{color:var(--ok)}table.xl td.st-blocked{color:var(--late)}
 .catbar .cb{display:flex;align-items:center;gap:5px;cursor:pointer;font-weight:700}
 .catbar input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
 .catbar .lk{margin-left:auto;font-size:12px}
+.btn.ai{border-color:#8BA9D9;color:#174A97;background:var(--accent-l)}
+.btn.ai:hover{background:#D3E2F6}
+.btn.ai:disabled{color:#6B7F99}
+@media (max-width:900px){.quick .btn.ai{flex-basis:100%;order:10;padding:9px}}
+/* AI 비서 */
+.ai-box{background:#fff;border:1px solid var(--line);border-radius:6px;display:flex;flex-direction:column;max-width:900px}
+.ai-log{padding:16px;min-height:280px;max-height:calc(100vh - 360px);overflow:auto;display:flex;flex-direction:column;gap:12px}
+.ai-empty{color:var(--sub);font-size:13px;line-height:1.7}
+.ai-msg{max-width:88%;border-radius:8px;padding:10px 14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.ai-msg.me{align-self:flex-end;background:var(--accent);color:#fff}
+.ai-msg.bot{align-self:flex-start;background:#F3F5F8;border:1px solid var(--hair)}
+.ai-act{display:flex;gap:14px;margin-top:6px;font-size:12px}
+.ai-chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px;border-top:1px solid var(--hair)}
+.ai-chips .chip{font-size:12px;padding:5px 10px}
+.ai-in{display:flex;gap:8px;padding:10px 16px 14px;border-top:1px solid var(--hair)}
+.ai-in textarea{flex:1;border:1px solid var(--line);border-radius:4px;padding:8px;height:64px;resize:vertical;font-size:14px}
+@media (max-width:900px){.ai-log{max-height:none}.ai-msg{max-width:100%}.ai-in textarea{font-size:16px}}

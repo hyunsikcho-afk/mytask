@@ -42,6 +42,7 @@
     <button data-view="all">전체 할 일 <span class="cnt" id="cAll"></span></button>
     <button data-view="history">완료 이력 / 조회 <span class="cnt"></span></button>
     <button data-view="weekly">주간보고 <span class="cnt"></span></button>
+    <button data-view="ai">✦ AI 비서 <span class="cnt"></span></button>
     <button data-view="users" id="navUsers" hidden>사용자 관리 <span class="cnt" id="cUsers"></span></button>
   </div>
   <div class="side-h">분류</div>
@@ -70,6 +71,7 @@
     <input id="qCat" list="catList" placeholder="분류">
     <select id="qRep" title="반복"><option value="none">반복 안 함</option><option value="daily">매일</option><option value="weekdays">평일마다</option><option value="weekly">매주</option><option value="monthly">매월</option></select>
     <button class="btn pri" type="submit">추가</button>
+    <button class="btn ai" type="button" id="qAi" title="문장으로 쓰면 날짜·시간·분류를 AI가 채워 등록합니다">✦ AI로 등록</button>
     <div class="qd" id="qd"><span>예정일</span><button type="button" data-qd="0">오늘</button><button type="button" data-qd="1">내일</button><button type="button" data-qd="fri">금요일</button><button type="button" data-qd="mon">다음 주 월요일</button><button type="button" data-qd="">기한 없음</button></div>
   </form>
   <datalist id="catList"></datalist>
@@ -144,6 +146,7 @@
   <button data-view="all"><b>☰</b>전체</button>
   <button data-view="history"><b>✓</b>이력</button>
   <button data-view="weekly"><b>✎</b>보고</button>
+  <button data-view="ai"><b>✦</b>AI</button>
 </nav>
 
 <script src="config.js"></script>

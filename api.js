@@ -102,6 +102,17 @@ B.users = async () => ok(await sb.rpc('admin_list_users'));
 B.setUser = async (id, role, status) => ok(await sb.rpc('admin_set_user', { p_id: id, p_role: role, p_status: status }));
 B.backup = async () => ({ app: 'mytask', version: 1, exported_at: new Date().toISOString(), tasks: (await all(() => sb.from('tasks').select('*').order('id'))).map(({ user_id, ...t }) => T(t)),
   drafts: (await all(() => sb.from('weekly_drafts').select('period_from,period_to,lines,base').order('period_from').order('period_to'))) });
+/* AI 기능: Supabase Edge Function "ai" 호출 (승인된 사용자만, 하루 사용 횟수 제한) */
+B.ai = async (action, payload) => {
+  const { data, error } = await sb.functions.invoke('ai', { body: { action, ...payload } });
+  if (error) {
+    let m = '';
+    try { m = (await error.context.json()).error || ''; } catch (e) {}
+    if (!m && /fetch|network|send/i.test(String(error.message))) m = 'AI 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.';
+    throw new Error(m || B.msg(error));
+  }
+  return data;
+};
 B.importData = async d => ok(await sb.rpc('import_tasks', { p: d }));
 /* tasks.db(SQLite) 또는 백업 파일(JSON)을 읽어 가져올 형식으로 바꿉니다. 파일 자체는 이 브라우저 안에서만 열립니다. */
 B.readFile = async file => {

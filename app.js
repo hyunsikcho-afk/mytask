@@ -71,12 +71,12 @@ async function refreshSide(){
 
 async function render(){
   await flushDraft();
-  const noQuick=['history','weekly','users'].includes(st.view);
+  const noQuick=['history','weekly','users','ai'].includes(st.view);
   $('#quick').style.display=noQuick?'none':'flex';
   if(!noQuick) $('#qDate').value=defaultDate();
   try{
     await refreshSide();
-    await ({today:vToday,week:vWeek,month:vMonth,all:vAll,history:vHistory,weekly:vWeekly,users:vUsers})[st.view]();
+    await ({today:vToday,week:vWeek,month:vMonth,all:vAll,history:vHistory,weekly:vWeekly,users:vUsers,ai:vAi})[st.view]();
   }catch(e){ $('#content').innerHTML=`<div class="empty">${esc(e.message)}</div>` }
 }
 function defaultDate(){
@@ -336,7 +336,8 @@ async function vWeekly(){
   ${catBar(w)}
   ${stale?`<div class="stale">고친 뒤에 업무 목록이 바뀌었습니다. 지금은 고친 내용을 유지하고 있습니다. 최신 업무로 바꾸려면 <b>처음 내용으로 되돌리기</b>를 누르세요.</div>`:''}
   <div class="paper"><div class="edbar"><button class="btn" id="edBold" title="커서가 있는 줄을 굵게 (Ctrl+B)"><b>줄 굵게</b></button>
-    <button class="btn" id="edReset" ${w.edited?'':'disabled'}>처음 내용으로 되돌리기</button><span class="edst" id="edSt" role="status"></span></div>
+    <button class="btn" id="edReset" ${w.edited?'':'disabled'}>처음 내용으로 되돌리기</button>
+    <button class="btn ai" id="edAi" title="보이는 내용을 보고서 문체로 다듬습니다">✦ AI로 다듬기</button><button class="btn" id="edAiUndo" hidden>AI 적용 취소</button><span class="edst" id="edSt" role="status"></span></div>
   <div class="prow"><div class="pteam">${esc(cfg.row_key)}</div><div class="ed" id="ed" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="주간보고 내용" data-ph="보고할 업무가 없습니다. 위에서 분류를 고르거나 여기에 직접 입력할 수 있습니다.">${linesHtml(viewLines(w.lines))}</div></div></div>
   <div class="info">구글 문서 "${esc(label)}" 섹션의 "${esc(cfg.row_key)}" 행 오른쪽 칸에 들어갑니다.</div></section>
   <section><h3 class="wk-h">분류별 건수</h3>
@@ -435,6 +436,82 @@ async function edReset(){
   clearTimeout(draftTimer);delete st.unsaved[w.key];
   try{await api('DELETE',`/api/weekly/draft?from=${w.f}&to=${w.t}`);toast('업무 목록으로 다시 만들었습니다.');render()}catch(e){toast(e.message)}
 }
+/* ---------- AI ---------- */
+function setFull(lines){ // 미리보기 전체 내용을 바꾸고 저장
+  const w=st._weekly;if(!w.edited){w.base=w.rep.lines;w.edited=true}
+  w.lines=lines;$('#ed').innerHTML=linesHtml(viewLines(lines));
+  st.unsaved[w.key]={from:w.f,to:w.t,lines,base:w.base};edState('저장 중…');flushDraft();
+}
+async function aiPolish(btn){
+  const w=st._weekly,v=viewLines(w.lines);if(!v.length){toast('다듬을 내용이 없습니다.');return}
+  btn.disabled=true;btn.textContent='다듬는 중…';const key=w.key;
+  try{
+    const r=await backend.ai('report',{lines:v,label:w.label});
+    const prev=w.lines.slice();
+    if(st._weekly!==w||w.key!==key)return; // 그 사이 다른 주차로 이동
+    setFull(mergeView(w.lines,r.lines));w.aiPrev=prev;
+    const u=$('#edAiUndo');if(u)u.hidden=false;
+    toast(`AI로 다듬었습니다. 확인 후 고쳐 쓰세요. (오늘 ${r.used}/${r.limit}회)`);
+  }catch(e){toast(e.message)}
+  finally{if(document.body.contains(btn)){btn.disabled=false;btn.textContent='✦ AI로 다듬기'}}
+}
+function aiUndo(){const w=st._weekly;if(!w||!w.aiPrev)return;setFull(w.aiPrev);w.aiPrev=null;$('#edAiUndo').hidden=true;toast('AI 적용 전으로 되돌렸습니다.')}
+$('#qAi').addEventListener('click',async()=>{
+  const b=$('#qAi'),text=$('#qTitle').value.trim();
+  if(!text){toast('할 일을 문장으로 쓴 뒤 눌러 주세요. 예: 내일 오후 3시 재무팀 AR 리뷰, JP ERP');$('#qTitle').focus();return}
+  b.disabled=true;b.textContent='분석 중…';
+  try{
+    const r=await backend.ai('parse',{text,today:today(),categories:st.cats||[]}),t=r.task;
+    const n=await api('POST','/api/tasks',{title:t.title,due_date:t.due_date,due_time:t.due_time,category:t.category,priority:t.priority,repeat:t.repeat,memo:t.memo});
+    $('#qTitle').value='';await render();cache.set(n.id,n);openModal(n.id);
+    toast(`AI가 등록했습니다. 내용을 확인해 주세요. (오늘 ${r.used}/${r.limit}회)`);
+  }catch(e){toast(e.message)}
+  finally{b.disabled=false;b.textContent='✦ AI로 등록'}
+});
+
+/* ---------- AI 비서: 내 업무 데이터로 질문하고, 그 밖의 일도 돕습니다 ---------- */
+st.ai={range:'2w',msgs:[],busy:false};
+const AI_RANGES=[['lastweek','지난 주'],['thisweek','이번 주'],['2w','최근 2주'],['thismonth','이번 달'],['lastmonth','지난 달'],['3m','최근 3개월']];
+const AI_PROMPTS=['진행 현황을 분류별로 정리해 줘','지연된 업무와 대응 방안을 알려 줘','완료한 업무 실적을 요약해 줘','다음 주에 할 일을 우선순위로 제안해 줘','팀장님께 보낼 주간 업무 보고 메일 초안을 써 줘'];
+function aiRange(){
+  const k=st.ai.range,t=new Date();
+  if(k==='2w')return[iso(addDays(t,-13)),today()];
+  if(k==='3m')return[iso(new Date(t.getFullYear(),t.getMonth()-3,t.getDate())),today()];
+  return presetRange(k);
+}
+const aiFmt=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^(#{1,3} |■ ?)(.*)$/gm,'<b>■ $2</b>');
+function aiLog(){
+  if(!st.ai.msgs.length)return `<div class="ai-empty">아래 예시를 누르거나 질문을 입력하세요. 고른 기간의 업무 데이터를 바탕으로 답하고, 메일 초안·ABAP 질문·문서 정리처럼 업무 밖의 일도 도와드립니다.</div>`;
+  return st.ai.msgs.map((m,i)=>m.role==='user'?`<div class="ai-msg me">${esc(m.text)}</div>`
+    :`<div class="ai-msg bot"><div class="ai-txt">${aiFmt(m.text)}</div>${m.pending?'':`<div class="ai-act"><button class="lk" data-aicopy="${i}">복사</button>${m.err?'':`<button class="lk" data-aitask="${i}">할 일로 등록</button>`}</div>`}</div>`).join('');
+}
+async function vAi(){
+  const [f,t]=aiRange();
+  setHead('AI 비서',`${fmtFull(f)} ~ ${fmtFull(t)} 업무 기준`);
+  $('#content').innerHTML=`<div class="filters">${AI_RANGES.map(([k,v])=>`<button class="chip ${st.ai.range===k?'on':''}" data-airange="${k}">${v}</button>`).join('')}
+    <button class="btn" id="aiNew" style="margin-left:auto">새 대화</button></div>
+  <div class="ai-box"><div class="ai-log" id="aiLog">${aiLog()}</div>
+    <div class="ai-chips">${AI_PROMPTS.map(p=>`<button class="chip" data-aiq="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+    <div class="ai-in"><textarea id="aiQ" placeholder="무엇이든 물어보세요 (Ctrl+Enter로 보내기)"></textarea><button class="btn pri" id="aiSend">보내기</button></div></div>
+  <div class="info">질문할 때마다 고른 기간의 업무(제목·분류·날짜·메모)가 Anthropic AI로 전송됩니다. 답은 저장되지 않으니 필요한 내용은 복사해 두세요.</div>`;
+  const l=$('#aiLog');l.scrollTop=l.scrollHeight;
+}
+async function aiAsk(q){
+  q=String(q||'').trim();if(!q||st.ai.busy)return;
+  const [f,t]=aiRange(),hist=st.ai.msgs.filter(m=>!m.err&&!m.pending).map(m=>({role:m.role,text:m.text}));
+  st.ai.busy=true;st.ai.msgs.push({role:'user',text:q},{role:'assistant',text:'생각 중입니다…',pending:true});
+  const redraw=()=>{const l=$('#aiLog');if(l&&st.view==='ai'){l.innerHTML=aiLog();l.scrollTop=l.scrollHeight}};
+  redraw();if($('#aiQ'))$('#aiQ').value='';
+  const bot=st.ai.msgs[st.ai.msgs.length-1];
+  try{const r=await backend.ai('ask',{question:q,from:f,to:t,today:today(),history:hist.slice(-6)});bot.text=r.answer;delete bot.pending;toast(`업무 ${r.count}건을 참고했습니다. (오늘 ${r.used}/${r.limit}회)`)}
+  catch(e){bot.text=e.message;bot.err=true;delete bot.pending}
+  finally{st.ai.busy=false;redraw()}
+}
+async function aiToTasks(i){ // 답변을 메모로 담은 업무 한 건 등록
+  const m=st.ai.msgs[i],q=(st.ai.msgs[i-1]||{}).text||'AI 비서 답변';
+  try{const n=await api('POST','/api/tasks',{title:q.slice(0,80),category:'메모',memo:m.text.slice(0,5000)});cache.set(n.id,n);openModal(n.id);toast('"메모" 분류로 등록했습니다. 제목과 날짜를 바꿔 쓰세요.')}catch(e){toast(e.message)}
+}
+
 function weeklyCsv(){
   const w=st._weekly;if(!w)return;
   const q=csvCell;
@@ -556,6 +633,14 @@ $('#content').addEventListener('click',e=>{
   if(e.target.id==='hCopy'){copyText(st._report||'');return}
   if(e.target.closest('#edBold')){edBold();return}
   if(e.target.id==='edReset'){edReset();return}
+  if(e.target.id==='edAi'){aiPolish(e.target);return}
+  const ar=e.target.closest('[data-airange]');if(ar){st.ai.range=ar.dataset.airange;render();return}
+  const ap=e.target.closest('[data-aiq]');if(ap){aiAsk(ap.dataset.aiq);return}
+  if(e.target.id==='aiSend'){aiAsk($('#aiQ').value);return}
+  if(e.target.id==='aiNew'){st.ai.msgs=[];render();return}
+  const ac=e.target.closest('[data-aicopy]');if(ac){copyText(st.ai.msgs[+ac.dataset.aicopy].text);return}
+  const at=e.target.closest('[data-aitask]');if(at){aiToTasks(+at.dataset.aitask);return}
+  if(e.target.id==='edAiUndo'){aiUndo();return}
   const mv=e.target.closest('.mv');if(mv){moveTask(+mv.closest('.task').dataset.id,+mv.dataset.mv);return}
   if(e.target.id==='cbAll'){const ns=[...document.querySelectorAll('[data-wkcat]')].map(x=>x.dataset.wkcat);setHide(ns,e.target.textContent==='모두 해제');return}
   if(e.target.id==='wkGo'){st.wk={y:+$('#wkY').value,m:+$('#wkM').value,from:+$('#wkF').value,to:+$('#wkT').value};render();return}
@@ -610,6 +695,7 @@ $('#content').addEventListener('drop',e=>{if(e.target.closest('#ed'))e.preventDe
 $('#content').addEventListener('mousedown',e=>{if(e.target.closest('#edBold'))e.preventDefault()});
 $('#content').addEventListener('keydown',e=>{
   if(e.target.id==='ed'&&(e.ctrlKey||e.metaKey)&&['b','i','u'].includes(e.key.toLowerCase())){e.preventDefault();if(e.key.toLowerCase()==='b')edBold();return}
+  if(e.target.id==='aiQ'&&e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();aiAsk(e.target.value);return}
   if(e.key==='Enter'&&e.target.classList.contains('tt'))openModal(+e.target.closest('.task').dataset.id);
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushDraft()});
