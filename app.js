@@ -15,7 +15,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 
 const now=new Date();
 const st={view:'today',weekStart:mondayOf(now),month:new Date(now.getFullYear(),now.getMonth(),1),selDay:today(),
-  cat:'',status:'open',q:'',hFrom:null,hTo:null,preset:'thisweek',editId:null,unsaved:{}};
+  cat:'',status:'open',q:'',f:{pri:'',from:'',to:'',sort:'due'},sel:new Set(),selMode:false,hl:'',hFrom:null,hTo:null,preset:'thisweek',editId:null,unsaved:{}};
 const cache=new Map();
 
 const api=(method,url,body)=>backend.request(method,url,body);
@@ -29,23 +29,31 @@ function dday(s){
   const n=dayDiff(s);
   return n<0?{c:'late',t:`${-n}일 지남`}:n===0?{c:'now',t:'오늘'}:{c:n<=3?'soon':'',t:`D-${n}`};
 }
+const rx=k=>new RegExp(k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi');
+function hl(s){const e=esc(s);if(!st.hl)return e;return e.replace(rx(esc(st.hl)),m=>`<mark>${m}</mark>`)}
+function memoSnip(m){ // 검색어가 메모에 있으면 그 부분을 보여 줌
+  m=m.replace(/\s+/g,' ');if(!st.hl)return esc(m.slice(0,90));
+  const i=m.toLowerCase().indexOf(st.hl.toLowerCase());if(i<0)return esc(m.slice(0,90));
+  const a=Math.max(0,i-30);return (a?'…':'')+hl(m.slice(a,a+90))+(a+90<m.length?'…':'');
+}
 function taskRow(t,compact){
   const m=[],od=!t.done&&t.due_date&&t.due_date<today();
   if(t.due_time) m.push(`<span class="b">${t.due_time}</span>`);
-  if(compact&&t.category) m.push(`<span class="b">${esc(t.category)}</span>`);
+  if(compact&&t.category) m.push(`<span class="b">${hl(t.category)}</span>`);
   if(t.repeat!=='none') m.push(`<span class="b">↻ ${REP[t.repeat]}</span>`);
-  if(t.memo&&!compact) m.push(`<span class="memo">${esc(t.memo.replace(/\s+/g,' ').slice(0,90))}</span>`);
+  if(t.memo&&!compact) m.push(`<span class="memo">${memoSnip(t.memo)}</span>`);
   let dd='';
   if(!compact){
     const x=t.done?{c:'ok',t:'완료'}:t.due_date?dday(t.due_date):{c:'',t:'기한 없음'};
     const d=t.done?(t.done_at||'').slice(0,10):t.due_date;
     dd=`<div class="dd ${x.c}"><b>${x.t}</b>${d?`<span>${fmt(d)}</span>`:''}</div>`;
   }
-  const side=compact?'':`<div class="side">${t.category?`<span class="cat">${esc(t.category)}</span>`:''}${t.priority===1?'<span class="pri1">높음</span>':t.priority===3?'<span class="pri3">낮음</span>':''}
+  const side=compact?'':`<div class="side">${t.category?`<span class="cat">${hl(t.category)}</span>`:''}${t.priority===1?'<span class="pri1">높음</span>':t.priority===3?'<span class="pri3">낮음</span>':''}
     ${!t.done&&t.due_date?`<button class="mv" data-mv="${od?0:1}" title="예정일 옮기기">${od?'오늘로':'하루 미루기'}</button>`:''}</div>`;
-  return `<div class="task p${t.priority} ${t.done?'done':''} ${od?'od':''} ${compact?'compact':''}" data-id="${t.id}">
-    <input type="checkbox" class="chk" ${t.done?'checked':''} aria-label="완료 처리: ${esc(t.title)}">${dd}
-    <div class="tt" role="button" tabindex="0"><div class="title">${esc(t.title)}</div>${m.length?`<div class="meta">${m.join('')}</div>`:''}</div>${side}</div>`;
+  const pick=st.selMode&&st.view==='all'&&!compact?`<input type="checkbox" class="pick" ${st.sel.has(t.id)?'checked':''} aria-label="선택: ${esc(t.title)}">`:'';
+  return `<div class="task p${t.priority} ${t.done?'done':''} ${od?'od':''} ${compact?'compact':''} ${st.sel.has(t.id)&&pick?'picked':''}" data-id="${t.id}">
+    ${pick||`<input type="checkbox" class="chk" ${t.done?'checked':''} aria-label="완료 처리: ${esc(t.title)}">`}${dd}
+    <div class="tt" role="button" tabindex="0"><div class="title">${hl(t.title)}</div>${m.length?`<div class="meta">${m.join('')}</div>`:''}</div>${side}</div>`;
 }
 const section=(title,list,cls='')=>`<div class="sec"><h3 class="${cls}">${title}</h3>${list.length?`<div class="sheet">${list.map(t=>taskRow(t)).join('')}</div>`:'<div class="empty">해당 업무가 없습니다.</div>'}</div>`;
 function setHead(title,sub,nav){
@@ -70,7 +78,7 @@ async function refreshSide(){
 }
 
 async function render(){
-  await flushDraft();
+  await flushDraft();st.hl='';
   const noQuick=['history','weekly','users','ai'].includes(st.view);
   $('#quick').style.display=noQuick?'none':'flex';
   if(!noQuick) $('#qDate').value=defaultDate();
@@ -152,33 +160,80 @@ async function vMonth(){
   $('#content').innerHTML=h;
 }
 
-/* ---------- 전체 ---------- */
+/* ---------- 전체 / 검색 ---------- */
+const SORTS=[['due','예정일순'],['created','최근 등록순'],['pri','우선순위순'],['done','최근 완료순']];
 async function vAll(){
-  setHead(st.cat?`분류: ${st.cat}`:'전체 할 일','');
+  const F=st.f;
+  setHead(st.cat?`분류: ${st.cat}`:'전체 할 일 / 검색','');
   const p={};
-  if(st.status==='open')p.done=0; if(st.status==='done')p.done=1;
-  if(st.cat)p.category=st.cat; if(st.q)p.q=st.q;
-  const list=keep(await get('/api/tasks',p));
+  if(st.status==='open')p.done=0; if(st.status==='done')p.done=1; if(st.status==='late')p.overdue=1;
+  if(st.cat)p.category=st.cat; if(st.q)p.q=st.q; if(F.from)p.from=F.from; if(F.to)p.to=F.to;
+  let list=keep(await get('/api/tasks',p));
+  if(F.pri)list=list.filter(x=>x.priority===+F.pri);
+  const sort=F.sort==='done'&&st.status!=='done'&&st.status!=='all'?'due':F.sort;
+  if(sort==='created')list.sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||'')||b.id-a.id);
+  if(sort==='pri')list.sort((a,b)=>a.done-b.done||a.priority-b.priority||(a.due_date||'9').localeCompare(b.due_date||'9'));
+  if(sort==='done')list.sort((a,b)=>(b.done_at||'').localeCompare(a.done_at||''));
+  st.hl=st.q;st.lastList=list.map(x=>x.id);
+  for(const id of [...st.sel])if(!cache.has(id))st.sel.delete(id);
+  const active=st.q||st.cat||F.pri||F.from||F.to||F.sort!=='due'||st.status!=='open';
   let h=`<div class="filters">
-    ${[['open','미완료'],['done','완료'],['all','전체']].map(([k,v])=>`<button class="chip ${st.status===k?'on':''}" data-status="${k}">${v}</button>`).join('')}
-    <select id="fCat"><option value="">분류 전체</option>${(st.cats||[]).map(c=>`<option ${c===st.cat?'selected':''}>${esc(c)}</option>`).join('')}</select>
-    <input id="fq" placeholder="검색 (업무 내용, 메모)" value="${esc(st.q)}" style="width:240px">
-    <button class="btn" id="fqBtn">검색</button>
-    <span class="info" style="margin:0 0 0 auto">${list.length}건</span></div>`;
-  if(!list.length){ $('#content').innerHTML=h+'<div class="empty">해당 업무가 없습니다.</div>'; return }
-  const groups=new Map();
-  for(const t of list){
-    const k=st.status==='done'?(t.done_at||'').slice(0,10)||'none':(t.due_date||'none');
-    if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t);
+    ${[['open','미완료'],['late','지연'],['done','완료'],['all','전체']].map(([k,v])=>`<button class="chip ${st.status===k?'on':''}" data-status="${k}">${v}</button>`).join('')}
+    <input id="fq" type="search" placeholder="업무 내용, 메모, 분류 검색  ( / )" value="${esc(st.q)}" aria-label="검색">
+    <span class="info cnt" style="margin:0 0 0 auto">${list.length}건</span></div>
+  <div class="filters f2">
+    <select id="fCat" aria-label="분류"><option value="">분류 전체</option>${(st.cats||[]).map(c=>`<option ${c===st.cat?'selected':''}>${esc(c)}</option>`).join('')}</select>
+    <select id="fPri" aria-label="우선순위"><option value="">우선순위 전체</option>${[1,2,3].map(n=>`<option value="${n}" ${+F.pri===n?'selected':''}>${PRI[n]}</option>`).join('')}</select>
+    <span class="fl">예정일</span><input type="date" id="fFrom" value="${F.from}" aria-label="예정일 시작"> ~ <input type="date" id="fTo" value="${F.to}" aria-label="예정일 끝">
+    <select id="fSort" aria-label="정렬">${SORTS.map(([k,v])=>`<option value="${k}" ${sort===k?'selected':''}>${v}</option>`).join('')}</select>
+    ${active?'<button class="btn" id="fReset">조건 초기화</button>':''}
+    <button class="btn ${st.selMode?'pri':''}" id="fSel" style="margin-left:auto">${st.selMode?'선택 끝내기':'여러 건 선택'}</button></div>`;
+  if(!list.length){ $('#content').innerHTML=h+`<div class="empty">${st.q?`"${esc(st.q)}"에 맞는 업무가 없습니다. 상태를 '전체'로 바꾸거나 조건을 초기화해 보세요.`:'해당 업무가 없습니다.'}</div>`; return }
+  if(sort==='created'||sort==='done') h+=section(`${sort==='created'?'최근 등록순':'최근 완료순'} (${list.length})`,list);
+  else{
+    const groups=new Map();
+    for(const t of list){
+      const k=sort==='pri'?'p'+(t.done?'d':t.priority):st.status==='done'?(t.done_at||'').slice(0,10)||'none':(t.due_date||'none');
+      if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t);
+    }
+    for(const [k,ls] of groups){
+      let label,cls='';
+      if(sort==='pri')label=k==='pd'?'완료':`우선순위 ${PRI[+k[1]]}`;
+      else{label=k==='none'?'기한 없음':fmtFull(k);
+        if(st.status==='done'&&k!=='none') label+=' 완료';
+        else if(k!=='none'&&k<today()){label+=' 지연';cls='red'}
+        if(k===today()) label+=' 오늘';}
+      h+=section(`${label} (${ls.length})`,ls,cls);
+    }
   }
-  for(const [k,ls] of groups){
-    let label=k==='none'?'기한 없음':fmtFull(k);
-    if(st.status==='done'&&k!=='none') label+=' 완료';
-    else if(k!=='none'&&k<today()) label+=' 지연';
-    if(k===today()) label+=' 오늘';
-    h+=section(`${label} (${ls.length})`,ls,k!=='none'&&k<today()&&st.status!=='done'?'red':'');
-  }
+  if(st.selMode) h+=bulkBar();
   $('#content').innerHTML=h;
+}
+function bulkBar(){
+  const n=st.sel.size;
+  return `<div class="bulk" id="bulk"><b id="bulkN">${n}건 선택</b>
+    <button class="btn" id="bAll">보이는 ${st.lastList.length}건 모두 선택</button>
+    <span class="sp"></span>
+    <button class="btn" data-bulk="done">완료 처리</button>
+    <label class="bl">예정일 <input type="date" id="bDate"></label><button class="btn" data-bulk="date">변경</button>
+    <label class="bl">분류 <input id="bCat" list="catList" placeholder="분류"></label><button class="btn" data-bulk="cat">변경</button>
+    <select id="bPri" aria-label="우선순위"><option value="1">높음</option><option value="2" selected>보통</option><option value="3">낮음</option></select><button class="btn" data-bulk="pri">변경</button>
+    <button class="btn danger" data-bulk="del">삭제</button></div>`;
+}
+function syncBulk(){const b=$('#bulkN');if(b)b.textContent=`${st.sel.size}건 선택`}
+async function runBulk(kind){
+  const ids=[...st.sel];if(!ids.length){toast('먼저 업무를 선택해 주세요.');return}
+  let body=null,msg='';
+  if(kind==='date'){body={due_date:$('#bDate').value};msg=body.due_date?`예정일을 ${fmt(body.due_date)}로 바꿨습니다.`:'예정일을 비웠습니다.'}
+  if(kind==='cat'){body={category:$('#bCat').value.trim()};msg=body.category?`분류를 "${body.category}"로 바꿨습니다.`:'분류를 비웠습니다.'}
+  if(kind==='pri'){body={priority:$('#bPri').value};msg=`우선순위를 ${PRI[+body.priority]}으로 바꿨습니다.`}
+  if(kind==='del'&&!confirm(`선택한 ${ids.length}건을 삭제할까요? 삭제하면 되돌릴 수 없습니다.`))return;
+  try{
+    if(kind==='done'){const open=ids.filter(id=>!cache.get(id)?.done);for(const id of open)await api('POST',`/api/tasks/${id}/toggle`);msg=`${open.length}건을 완료했습니다.`}
+    else if(kind==='del'){await Promise.all(ids.map(id=>api('DELETE',`/api/tasks/${id}`)));msg=`${ids.length}건을 삭제했습니다.`}
+    else await Promise.all(ids.map(id=>api('PUT',`/api/tasks/${id}`,body)));
+    st.sel.clear();toast(msg||'변경했습니다.');render();
+  }catch(e){toast(e.message);render()}
 }
 
 /* ---------- 완료 이력 / 조회 ---------- */
@@ -588,17 +643,37 @@ function openModal(id){
   $('#mTitle').value=t.title;$('#mMemo').value=t.memo||'';$('#mDate').value=t.due_date||'';$('#mTime').value=t.due_time||'';
   $('#mPri').value=t.priority;$('#mCat').value=t.category||'';$('#mRep').value=t.repeat;
   $('#mInfo').textContent=`등록 ${t.created_at?.slice(0,16)||''}${t.done?` · 완료 ${t.done_at.slice(0,16)}`:''}`;
-  $('#mask').classList.add('on');setTimeout(()=>$('#mTitle').focus(),30);
+  $('#mask').classList.add('on');setTimeout(()=>{$('#mTitle').focus();fitMemo()},30);
 }
+function fitMemo(){const m=$('#mMemo');m.style.height='auto';m.style.height=Math.min(Math.max(m.scrollHeight+2,90),360)+'px'}
+$('#mMemo').addEventListener('input',fitMemo);
+$('#mqd').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const k=b.dataset.md,cur=$('#mDate').value;
+  $('#mDate').value=k===''?'':k[0]==='+'?iso(addDays(cur?parse(cur):new Date(),+k.slice(1))):iso(addDays(new Date(),+k));
+});
+$('#mask').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('#mSave').click()}});
+$('#mDup').onclick=async()=>{
+  try{const n=await api('POST','/api/tasks',{title:$('#mTitle').value,memo:$('#mMemo').value,due_date:$('#mDate').value,due_time:$('#mTime').value,
+      priority:$('#mPri').value,category:$('#mCat').value,repeat:$('#mRep').value});
+    closeModal();await render();cache.set(n.id,n);openModal(n.id);toast('복제했습니다. 바꿀 내용을 고친 뒤 저장하세요.');
+  }catch(err){toast(err.message)}
+};
 const closeModal=()=>{$('#mask').classList.remove('on');st.editId=null};
 
 /* ---------- 이벤트 ---------- */
 $('#quick').addEventListener('submit',async e=>{
   e.preventDefault();
-  const title=$('#qTitle').value.trim();if(!title){$('#qTitle').focus();return}
+  const raw=$('#qTitle').value.trim();if(!raw){$('#qTitle').focus();return}
+  const r=st.qRaw?{title:raw}:parseQuick(raw,st.cats);
+  const body={title:r.title,due_date:r.due_date??$('#qDate').value,due_time:r.due_time||'',memo:r.memo||'',
+    priority:r.priority??$('#qPri').value,category:r.category??$('#qCat').value,repeat:$('#qRep').value};
+  const open=st.qOpen;st.qOpen=false;
   try{
-    await api('POST','/api/tasks',{title,due_date:$('#qDate').value,priority:$('#qPri').value,category:$('#qCat').value,repeat:$('#qRep').value});
-    $('#qTitle').value='';$('#qRep').value='none';toast('추가했습니다.');await render();$('#qTitle').focus();
+    const n=await api('POST','/api/tasks',body);
+    $('#qTitle').value='';$('#qRep').value='none';st.qRaw=false;quickPreview();
+    toast(body.due_date?`추가했습니다. 예정일 ${fmt(body.due_date)}${body.due_time?' '+body.due_time:''}`:'추가했습니다.');
+    await render();
+    if(open&&n&&n.id){cache.set(n.id,n);openModal(n.id)}else $('#qTitle').focus();
   }catch(err){toast(err.message)}
 });
 $('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.view=b.dataset.view;st.cat='';render()});
@@ -625,7 +700,11 @@ $('#content').addEventListener('click',e=>{
   const add=e.target.closest('.addday');if(add){$('#qDate').value=add.dataset.date;$('#quick').scrollIntoView({behavior:'smooth'});$('#qTitle').focus();toast(`${fmt(add.dataset.date)} 업무를 입력하세요.`);return}
   const mc=e.target.closest('.mc');if(mc){st.selDay=mc.dataset.day;const d=parse(st.selDay);if(d.getMonth()!==st.month.getMonth()||d.getFullYear()!==st.month.getFullYear())st.month=new Date(d.getFullYear(),d.getMonth(),1);render().then(()=>$('#qDate').value=st.selDay);return}
   const ch=e.target.closest('[data-status]');if(ch){st.status=ch.dataset.status;render();return}
-  if(e.target.id==='fqBtn'){st.q=$('#fq').value.trim();render();return}
+  if(e.target.id==='fReset'){st.q='';st.cat='';st.status='open';st.f={pri:'',from:'',to:'',sort:'due'};render();return}
+  if(e.target.id==='fSel'){st.selMode=!st.selMode;st.sel.clear();render();return}
+  if(e.target.id==='bAll'){st.lastList.forEach(id=>st.sel.add(id));render();return}
+  const bk=e.target.closest('[data-bulk]');if(bk){runBulk(bk.dataset.bulk);return}
+  if(e.target.classList.contains('pick'))return;
   const pr=e.target.closest('[data-preset]');if(pr){st.preset=pr.dataset.preset;[st.hFrom,st.hTo]=presetRange(st.preset);render();return}
   if(e.target.id==='hGo'){const f=$('#hf').value,t=$('#ht').value;if(!f||!t||f>t){toast('조회 기간을 확인해 주세요.');return}st.hFrom=f;st.hTo=t;st.preset='';render();return}
   if(e.target.id==='hCsv'){historyCsv();return}
@@ -651,6 +730,9 @@ $('#content').addEventListener('click',e=>{
 });
 $('#content').addEventListener('change',async e=>{
   if(e.target.id==='fCat'){st.cat=e.target.value;render();return}
+  if(e.target.classList.contains('pick')){const id=+e.target.closest('.task').dataset.id;e.target.checked?st.sel.add(id):st.sel.delete(id);e.target.closest('.task').classList.toggle('picked',e.target.checked);syncBulk();return}
+  const fm={fPri:'pri',fFrom:'from',fTo:'to',fSort:'sort'}[e.target.id];
+  if(fm){st.f[fm]=e.target.value;if(st.f.from&&st.f.to&&st.f.from>st.f.to){toast('예정일 기간을 확인해 주세요.');return}render();return}
   if(e.target.dataset&&e.target.dataset.wkcat!==undefined){setHide([e.target.dataset.wkcat],!e.target.checked);return}
   // 주간보고 조회 조건: 바꾸기만 하고, [조회]를 눌러야 반영합니다
   if(e.target.id==='wkY'||e.target.id==='wkM'){ // 연월이 바뀌면 주차 목록만 새로 채움
@@ -664,7 +746,10 @@ $('#content').addEventListener('change',async e=>{
 $('#sCancel').onclick=()=>$('#smask').classList.remove('on');
 $('#sSave').onclick=saveSettings;
 $('#tabbar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.view=b.dataset.view;st.cat='';render();$('main').scrollTop=0});
-$('#content').addEventListener('keydown',e=>{if(e.target.id==='fq'&&e.key==='Enter'){st.q=e.target.value.trim();render()}});
+$('#content').addEventListener('keydown',e=>{if(e.target.id==='fq'&&e.key==='Enter'){clearTimeout(st._qt);searchNow(e.target.value)}});
+// 검색: 입력하면 잠시 뒤 바로 조회하고, 입력칸 포커스는 유지합니다
+async function searchNow(v){st.q=v.trim();await render();const i=$('#fq');if(i){i.focus();const n=i.value.length;i.setSelectionRange(n,n)}}
+$('#content').addEventListener('input',e=>{if(e.target.id!=='fq')return;clearTimeout(st._qt);const v=e.target.value;st._qt=setTimeout(()=>searchNow(v),300)});
 $('#mCancel').onclick=closeModal;
 $('#mask').addEventListener('mousedown',e=>{if(e.target.id==='mask')closeModal()});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('#mask').classList.contains('on'))closeModal();else ['#amask','#gmask','#smask'].forEach(m=>$(m).classList.remove('on'))});
@@ -705,6 +790,32 @@ async function moveTask(id,n){
   const d=n?iso(addDays(parse(t.due_date),n)):today();
   try{await api('PUT',`/api/tasks/${id}`,{due_date:d});toast(`예정일을 ${fmt(d)}로 옮겼습니다.`);render()}catch(e){toast(e.message)}
 }
+function quickPreview(){
+  const el=$('#qp'),v=$('#qTitle').value.trim();
+  if(!v){el.hidden=true;st.qRaw=false;return}
+  if(st.qRaw){el.hidden=false;el.innerHTML='입력한 글 그대로 등록합니다. <button type="button" id="qpOn">자동 인식 켜기</button>';return}
+  const r=parseQuick(v,st.cats),c=[];
+  if(r.due_date)c.push(`<span class="pc">예정일 ${fmt(r.due_date)}</span>`);
+  if(r.due_time)c.push(`<span class="pc">시간 ${r.due_time}</span>`);
+  if(r.category)c.push(`<span class="pc">분류 ${esc(r.category)}${st.cats&&!st.cats.includes(r.category)?' (새 분류)':''}</span>`);
+  if(r.priority)c.push(`<span class="pc">우선순위 ${PRI[r.priority]}</span>`);
+  if(r.memo)c.push(`<span class="pc">메모 ${esc(r.memo.slice(0,30))}${r.memo.length>30?'…':''}</span>`);
+  if(!c.length){el.hidden=true;return}
+  el.hidden=false;el.innerHTML=`<span class="pl">자동 인식</span>${c.join('')}<span class="pt">업무: ${esc(r.title)}</span><button type="button" id="qpOff">원문 그대로 등록</button>`;
+}
+$('#qTitle').addEventListener('input',quickPreview);
+$('#qTitle').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.shiftKey){e.preventDefault();st.qOpen=true;$('#quick').requestSubmit()}});
+$('#qp').addEventListener('click',e=>{if(e.target.id==='qpOff'){st.qRaw=true;quickPreview();$('#qTitle').focus()}if(e.target.id==='qpOn'){st.qRaw=false;quickPreview();$('#qTitle').focus()}});
+// 단축키: N 새 업무, / 검색
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const t=e.target;if(t.closest&&t.closest('input,textarea,select,[contenteditable="true"]'))return;
+  if(document.querySelector('.mask.on'))return;
+  if(e.key==='n'||e.key==='N'||e.key==='ㅜ'){
+    e.preventDefault();if($('#quick').style.display==='none'){st.view='today';st.cat='';render().then(()=>$('#qTitle').focus())}else{$('#qTitle').focus();$('#quick').scrollIntoView({block:'nearest'})}
+  }
+  if(e.key==='/'){e.preventDefault();if(st.view!=='all'){st.view='all';st.cat='';render().then(()=>$('#fq')?.focus())}else $('#fq')?.focus()}
+});
 $('#qd').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const k=b.dataset.qd,n=new Date(),mon=mondayOf(n);
   $('#qDate').value=k===''?'':k==='fri'?iso(addDays(mon,n.getDay()===6||n.getDay()===0?11:4)):k==='mon'?iso(addDays(mon,7)):iso(addDays(n,+k));

@@ -65,14 +65,15 @@
   </div>
 
   <form class="quick" id="quick" autocomplete="off">
-    <input id="qTitle" placeholder="할 일을 입력하고 Enter (예: ZMMR0160 송장 화면 테스트)">
+    <input id="qTitle" placeholder="할 일 입력 후 Enter  (예: 내일 오후 3시 AR 리뷰 #JP ERP !높음)" title="Enter: 추가 / Shift+Enter: 추가하고 상세 입력 / 단축키 N">
     <input id="qDate" type="date" title="예정일 (비우면 기한 없음)">
     <select id="qPri" title="우선순위"><option value="1">높음</option><option value="2" selected>보통</option><option value="3">낮음</option></select>
     <input id="qCat" list="catList" placeholder="분류">
     <select id="qRep" title="반복"><option value="none">반복 안 함</option><option value="daily">매일</option><option value="weekdays">평일마다</option><option value="weekly">매주</option><option value="monthly">매월</option></select>
     <button class="btn pri" type="submit">추가</button>
     <button class="btn ai" type="button" id="qAi" title="문장으로 쓰면 날짜·시간·분류를 AI가 채워 등록합니다">✦ AI로 등록</button>
-    <div class="qd" id="qd"><span>예정일</span><button type="button" data-qd="0">오늘</button><button type="button" data-qd="1">내일</button><button type="button" data-qd="fri">금요일</button><button type="button" data-qd="mon">다음 주 월요일</button><button type="button" data-qd="">기한 없음</button></div>
+    <div class="qp" id="qp" hidden></div>
+    <div class="qd" id="qd"><span>예정일</span><button type="button" data-qd="0">오늘</button><button type="button" data-qd="1">내일</button><button type="button" data-qd="fri">금요일</button><button type="button" data-qd="mon">다음 주 월요일</button><button type="button" data-qd="">기한 없음</button><span class="qhelp">날짜·시간은 문장에 쓰면 자동 인식, <b>#분류</b> <b>!높음</b> <b>// 메모</b></span></div>
   </form>
   <datalist id="catList"></datalist>
 
@@ -83,19 +84,20 @@
   <div class="modal">
     <h2>업무 수정</h2>
     <label>업무 내용</label><input id="mTitle">
-    <label>메모</label><textarea id="mMemo" placeholder="요청자, T-Code, 전표번호, 진행 메모 등"></textarea>
+    <label>메모</label><textarea id="mMemo" rows="3" placeholder="요청자, T-Code, 전표번호, 진행 메모 등"></textarea>
     <div class="row3">
       <div><label>예정일</label><input id="mDate" type="date"></div>
       <div><label>시간</label><input id="mTime" type="time"></div>
       <div><label>우선순위</label><select id="mPri"><option value="1">높음</option><option value="2">보통</option><option value="3">낮음</option></select></div>
     </div>
+    <div class="qd" id="mqd"><span>예정일</span><button type="button" data-md="0">오늘</button><button type="button" data-md="1">내일</button><button type="button" data-md="+1">하루 뒤로</button><button type="button" data-md="+7">일주일 뒤로</button><button type="button" data-md="">기한 없음</button></div>
     <div class="row2">
       <div><label>분류</label><input id="mCat" list="catList"></div>
       <div><label>반복</label><select id="mRep"><option value="none">반복 안 함</option><option value="daily">매일</option><option value="weekdays">평일마다</option><option value="weekly">매주</option><option value="monthly">매월</option></select></div>
     </div>
     <div class="info" id="mInfo"></div>
     <div class="mbtn">
-      <button class="btn danger" id="mDel">삭제</button><span class="sp"></span>
+      <button class="btn danger" id="mDel">삭제</button><button class="btn" id="mDup" title="같은 내용으로 새 업무를 만듭니다">복제</button><span class="sp"></span><span class="info kb">Ctrl+Enter 저장</span>
       <button class="btn" id="mCancel">취소</button><button class="btn pri" id="mSave">저장</button>
     </div>
   </div>
@@ -152,6 +154,7 @@
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="api.js"></script>
+<script src="quick.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

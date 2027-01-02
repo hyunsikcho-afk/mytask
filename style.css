@@ -267,3 +267,26 @@ table.xl td.st-active{color:var(--ok)}table.xl td.st-blocked{color:var(--late)}
 .ai-in{display:flex;gap:8px;padding:10px 16px 14px;border-top:1px solid var(--hair)}
 .ai-in textarea{flex:1;border:1px solid var(--line);border-radius:4px;padding:8px;height:64px;resize:vertical;font-size:14px}
 @media (max-width:900px){.ai-log{max-height:none}.ai-msg{max-width:100%}.ai-in textarea{font-size:16px}}
+
+/* ---------- 빠른 입력 자동 인식 / 검색 / 일괄 처리 ---------- */
+.qp{flex-basis:100%;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--sub);padding:2px 0}
+.qp .pl{font-weight:bold;color:var(--accent)}
+.qp .pc{background:var(--accent-l);color:#174A97;border-radius:3px;padding:2px 8px}
+.qp .pt{color:var(--ink,#1F2937)}
+.qp button{border:0;background:none;color:var(--sub);text-decoration:underline;font-size:12px;padding:2px 4px;margin-left:auto;cursor:pointer}
+.qhelp{margin-left:auto;color:var(--sub)}
+.qhelp b{font-weight:normal;background:#F1F4F8;border-radius:3px;padding:1px 5px;margin:0 1px;color:#334155}
+#mqd{margin-top:6px}
+.kb{margin:0 6px 0 0}
+#fq{flex:1;min-width:220px;max-width:420px;font-size:14px}
+.filters.f2{margin-top:-10px}
+.filters .fl{font-size:12px;color:var(--sub);margin-left:6px}
+mark{background:#FDE68A;color:inherit;border-radius:2px;padding:0 1px}
+.task .pick{width:17px;height:17px;margin:0;flex-shrink:0;accent-color:#334155;cursor:pointer}
+.task.picked{background:#EEF4FF}
+.bulk{position:sticky;bottom:12px;z-index:5;display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-top:16px;box-shadow:0 6px 18px rgba(15,23,42,.12)}
+.bulk .sp{flex:1}
+.bulk .bl{font-size:12px;color:var(--sub);display:flex;gap:4px;align-items:center}
+.bulk input,.bulk select{border:1px solid var(--line);border-radius:4px;padding:5px 6px;background:#fff}
+.bulk #bCat{width:110px}
+@media (max-width:760px){.qhelp{display:none}#fq{max-width:none;flex-basis:100%}.bulk{bottom:70px}.bulk .sp{display:none}}

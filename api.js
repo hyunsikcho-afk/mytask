@@ -64,7 +64,7 @@ function list(q) {
     if (q.created_to) s = s.lt('created_at', nextDay(q.created_to));
     return q.done === '1' ? s.order('done_at', { ascending: false }).order('id')
       : s.order('done').order('due_date', { nullsFirst: false }).order('due_time', { nullsFirst: false }).order('priority').order('id');
-  }).then(l => { const k = (q.q || '').toLowerCase(); return (k ? l.filter(t => (t.title + '\n' + t.memo).toLowerCase().includes(k)) : l).map(T); });
+  }).then(l => { const k = (q.q || '').toLowerCase(); return (k ? l.filter(t => (t.title + '\n' + t.memo + '\n' + (t.category || '')).toLowerCase().includes(k)) : l).map(T); });
 }
 async function weekly(f, t) {
   const [items, dr] = await Promise.all([
