@@ -136,9 +136,9 @@ async function vWeek(){
 async function vMonth(){
   const m=st.month,mo=m.getMonth();
   setHead('월간',`${m.getFullYear()}년 ${mo+1}월`,true);
-  const gs=mondayOf(m),ge=addDays(gs,41);
+  const gs=addDays(m,-m.getDay()),ge=addDays(gs,41); // 일요일부터 시작
   const list=keep(await get('/api/tasks',{from:iso(gs),to:iso(ge)}));
-  let h='<div class="month"><div class="mh">'+['월','화','수','목','금','토','일'].map(x=>`<div>${x}</div>`).join('')+'</div><div class="mg">';
+  let h='<div class="month"><div class="mh">'+W.map((x,i)=>`<div class="${i===0?'sun':i===6?'sat':''}">${x}</div>`).join('')+'</div><div class="mg">';
   for(let i=0;i<42;i++){
     const dd=addDays(gs,i),d=iso(dd),items=list.filter(x=>x.due_date===d);
     const cls=[dd.getMonth()!==mo?'other':'',d===today()?'today':'',d===st.selDay?'sel':'',dd.getDay()===0?'sun':'',dd.getDay()===6?'sat':''].join(' ');

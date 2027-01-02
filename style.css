@@ -93,7 +93,7 @@ main>*{max-width:1320px}
 .month{background:#fff;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-bottom:22px}
 .mh,.mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 .mh div{text-align:center;padding:7px;font-size:12px;font-weight:bold;color:var(--sub);border-bottom:1px solid var(--line)}
-.mh div:nth-child(6){color:var(--accent)}.mh div:nth-child(7){color:var(--late)}
+.mh div.sat{color:var(--accent)}.mh div.sun{color:var(--late)}
 .mc{min-height:98px;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair);padding:5px 6px;cursor:pointer;overflow:hidden}
 .mc:nth-child(7n){border-right:0}
 .mc:hover{background:#F8FAFC}
